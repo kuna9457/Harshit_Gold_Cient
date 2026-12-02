@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 export type Any = any
 export class ApiError extends Error { constructor(public code: number, m: string) { super(m) } }
 // VITE_API_URL = backend address (empty = same address as this page)
-const BASE = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '')
+// a trailing /api is dropped, because every call already starts with /api
+const BASE = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '').replace(/\/api$/, '')
 const KEY = 'gold_token'
 const token = { get: () => { try { return sessionStorage.getItem(KEY) || '' } catch { return '' } }, set: (t: string) => { try { t ? sessionStorage.setItem(KEY, t) : sessionStorage.removeItem(KEY) } catch { /* private mode */ } } }
 export async function api(path: string, method = 'GET', body?: Any): Promise<Any> {
