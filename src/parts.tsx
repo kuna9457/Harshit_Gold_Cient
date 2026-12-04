@@ -1,5 +1,5 @@
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Any, day, num, rs, tone } from './lib'
+import { Any, day, num, rs, tone, ist } from './lib'
 import { Col, Panel, Stat, Table, Tag } from './ui'
 export const tip = { contentStyle: { background: '#111726', border: '1px solid #1f2940' } }
 const ax = { stroke: '#8a97b0', fontSize: 11 }
@@ -18,8 +18,10 @@ export const Bars = ({ data, x, y, name, h = 'h-60' }: Any) =>
   <div className={h}><ResponsiveContainer><BarChart data={data}>{grid}<XAxis dataKey={x} {...ax} /><YAxis {...ax} width={72} tickFormatter={v => num(v, 0)} /><Tooltip {...tip} cursor={{ fill: '#182136' }} formatter={(v: Any) => [rs(v), name]} />
     <Bar dataKey={y} name={name} maxBarSize={40} isAnimationActive={false}>{data.map((d: Any, i: number) => <Cell key={i} fill={d[y] >= 0 ? '#22b455' : '#f0525f'} />)}</Bar></BarChart></ResponsiveContainer></div>
 
+/** Daily trades carry a date only; live trades carry the exact time (shown in IST). */
+const when = (x: any) => /T(?!00:00:00)/.test(String(x)) ? ist(x, true) : day(x)
 export const tradeCols: Col[] = [
-  { h: 'Entry', f: t => day(t.entry_date) }, { h: 'Exit', f: t => day(t.exit_date) }, { h: 'Side', f: t => <Tag v={t.side} /> },
+  { h: 'Entry', f: t => when(t.entry_date) }, { h: 'Exit', f: t => when(t.exit_date) }, { h: 'Side', f: t => <Tag v={t.side} /> },
   { h: 'Lots', num: true, f: t => num(t.lots ?? t.qty, 0) }, { h: 'Entry price', num: true, f: t => num(t.entry_price, 0) }, { h: 'Exit price', num: true, f: t => num(t.exit_price, 0) },
   { h: 'Days', num: true, f: t => num(t.bars, 0) }, { h: 'Exit reason', f: t => <Tag v={t.exit_reason} /> }, { h: 'Charges', num: true, f: t => rs(t.charges) },
   { h: 'R', num: true, f: t => num(t.r_multiple) }, { h: 'Net P&L', num: true, f: t => <span className={tone(t.net_pnl)}>{rs(t.net_pnl)}</span> }]

@@ -42,6 +42,12 @@ export default function Live() {
       <Stat label="Today" value={m ? rs(m.today) : '—'} cls={tone(m?.today)} />
       <Stat label="Paper equity" value={m ? rs(m.equity) : '—'} sub={m ? `realised ${rs(m.realised)}` : ''} />
     </div>
+    {d.signal && <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4">
+      <Stat label="Live score" value={num(d.signal.score, 3)} cls={tone(d.signal.score)} sub={d.signal.why} />
+      <Stat label="Signal" value={d.signal.side > 0 ? 'BUY' : d.signal.side < 0 ? 'SELL' : 'NONE'} cls={d.signal.side > 0 ? 'text-up' : d.signal.side < 0 ? 'text-down' : ''} sub={d.signal.pending ? `punching in ${num(d.signal.pending.seconds_left, 0)} s` : d.signal.blocks?.join(', ') || ''} />
+      <Stat label="Entries today" value={`${d.signal.entries_today} / ${d.signal.rules.max_entries_per_day}`} sub={`holds ${d.signal.rules.confirm_seconds} s · gap ${d.signal.rules.reentry_minutes} min`} />
+      <Stat label="ATR / volume expanding" value={`${d.signal.atr_expanding ? 'yes' : 'no'} / ${d.signal.vol_expanding ? 'yes' : 'no'}`} sub={`ATR ${num(d.signal.atr, 0)} · end of day data ${String(d.signal.signal_day).slice(0, 10)}`} />
+    </div>}
     <Panel className="mb-6" title="Next action"><p className="text-sm">{d.next || 'The trader is doing its first calculation…'}</p></Panel>
     <div className="mb-6 grid gap-6 xl:grid-cols-[3fr_2fr]">
       <Panel title="Every tick (IST)" right={`${ticks.length} points`}>{ticks.length > 1 ? <div className="h-64"><ResponsiveContainer><ComposedChart data={ticks}><CartesianGrid stroke="#1f2940" vertical={false} /><XAxis dataKey="t" {...ax} minTickGap={60} /><YAxis {...ax} width={72} domain={['auto', 'auto']} tickFormatter={v => num(v, 0)} /><Tooltip {...tip} formatter={(v: Any) => [num(v, 0), 'LTP']} />
@@ -53,10 +59,15 @@ export default function Live() {
       <Table rows={p.rows} cols={[{ h: 'Item', f: r => <span className="text-mut">{r[0]}</span> }, { h: 'Value', f: r => <span className="whitespace-normal">{r[1]}</span> }]} />
       <div className="min-w-0"><div className="mb-4 grid grid-cols-3 gap-4"><Stat label="Unrealised" value={rs(p.pnl)} cls={tone(p.pnl)} sub={`${num(p.r)} R`} /><Stat label="To stop" value={p.stop ? num(Math.abs(m.price - p.stop), 0) : 'off'} sub={p.stop ? `at ${num(p.stop, 0)}` : ''} /><Stat label="To target" value={p.target ? num(Math.abs(p.target - m.price), 0) : 'off'} sub={p.target ? `at ${num(p.target, 0)}` : ''} /></div>
         <Ladder p={p} px={m.price} /></div></div>}</Panel>
+    {d.signal && <Panel className="mb-6" title={`Paper trades punched (${d.trade_log?.length || 0})`} right="newest first · times in IST"><Table rows={d.trade_log || []} empty="No closed trades yet; an open one is shown above" cols={[
+      { h: 'Entry', f: r => ist(r.entry_date) }, { h: 'Exit', f: r => ist(r.exit_date) }, { h: 'Side', f: r => <Tag v={r.side} /> }, { h: 'Lots', num: true, f: r => num(r.lots, 0) },
+      { h: 'Entry price', num: true, f: r => num(r.entry_price, 0) }, { h: 'Exit price', num: true, f: r => num(r.exit_price, 0) }, { h: 'Stop', num: true, f: r => num(r.stop, 0) }, { h: 'Target', num: true, f: r => num(r.target, 0) },
+      { h: 'Exit', f: r => <Tag v={r.exit_reason} /> }, { h: 'Charges', num: true, f: r => rs(r.charges) }, { h: 'Net P&L', num: true, f: r => <span className={tone(r.net_pnl)}>{rs(r.net_pnl)}</span> },
+      { h: 'Why entered', f: r => <span className="block max-w-xs truncate" title={r.why}>{r.why}</span> }]} /></Panel>}
     {c && <Panel className="mb-6" title="Live checklist: what passes and what blocks" right={<>🟢 passes · 🔴 blocks · ⚪ off · 🟡 updating</>}>
       <p className="mb-4 text-lg font-semibold">{c.verdict.light} {c.verdict.text}</p>
       <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
-        <div className="min-w-0"><h3 className="mb-2 text-sm font-semibold">Factors in the daily score <span className="text-mut">(sum = {num(c.score, 3)})</span></h3><Table rows={c.factors} cols={[{ h: '', f: r => light(r.light) }, { h: 'Factor', f: r => r.Factor }, { h: 'Reading', f: r => r.Reading }, { h: 'Raw', num: true, f: r => num(r['Raw value'], 3) }, { h: 'Z', num: true, f: r => num(r['Z-score']) }, { h: 'Signal', num: true, f: r => num(r['Signal (-1..+1)']) }, { h: 'Adds', num: true, f: r => <span className={tone(r['Adds to score'])}>{num(r['Adds to score'], 3)}</span> }]} /></div>
+        <div className="min-w-0"><h3 className="mb-2 text-sm font-semibold">Factors in the {d.signal ? 'live' : 'daily'} score <span className="text-mut">(sum = {num(c.score, 3)})</span></h3><Table rows={c.factors} cols={[{ h: '', f: r => light(r.light) }, { h: 'Factor', f: r => r.Factor }, { h: 'Reading', f: r => r.Reading }, { h: 'Raw', num: true, f: r => num(r['Raw value'], 3) }, { h: 'Z', num: true, f: r => num(r['Z-score']) }, { h: 'Signal', num: true, f: r => num(r['Signal (-1..+1)']) }, { h: 'Adds', num: true, f: r => <span className={tone(r['Adds to score'])}>{num(r['Adds to score'], 3)}</span> }]} /></div>
         <div className="min-w-0"><h3 className="mb-2 text-sm font-semibold">Gates, filters and exits</h3><Table rows={c.gates} cols={[{ h: '', f: r => light(r.light) }, { h: 'Stage', f: r => <span className="text-mut">{r.Stage}</span> }, { h: 'Check', f: r => r.Check }, { h: 'Now', f: r => <span className="block max-w-xs truncate" title={r.Now}>{r.Now}</span> }, { h: 'Needed', f: r => <span className="text-mut">{r.Needed}</span> }]} /></div>
       </div></Panel>}
     <Panel className="mb-6" title={`MCX ${s.underlying} daily, last 90 days`} right="▲ entry · ▼ exit · dashed = stop / target">{daily.length > 1 ? <div className="h-72"><ResponsiveContainer><ComposedChart data={daily}><CartesianGrid stroke="#1f2940" vertical={false} /><XAxis dataKey="d" {...ax} minTickGap={50} /><YAxis {...ax} width={72} domain={['auto', 'auto']} tickFormatter={v => num(v, 0)} /><Tooltip {...tip} formatter={(v: Any, n: Any) => [num(v, 0), n]} />

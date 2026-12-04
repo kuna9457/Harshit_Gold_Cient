@@ -11,6 +11,7 @@ export default function Strategy() {
   const { data: o, reload } = useOver(), nav = useNavigate(), opts = usePoll('/session/options')
   const [name, setName] = useState('__startup__'), [und, setUnd] = useState('GOLDM'), [mode, setMode] = useState('lots'), [lots, setLots] = useState('1'), [cap, setCap] = useState('1000000'), [preset, setPreset] = useState('')
   const view = usePoll(`/settings/${encodeURIComponent(name)}`), [pv, setPv] = useState<Any>(null), [pvErr, setPvErr] = useState(''), [dlg, setDlg] = useState(false)
+  const [signal, setSignal] = useState('live'), [confirm, setConfirm] = useState('60'), [gap, setGap] = useState('15'), [maxDay, setMaxDay] = useState('3')
   useEffect(() => { if (opts.data && !preset) setPreset(opts.data.default_preset) }, [opts.data, preset])
   useEffect(() => {
     let live = true; setPv(null); setPvErr('')
@@ -26,6 +27,12 @@ export default function Strategy() {
           <label className="md:col-span-2">Saved settings<select className="inp mt-1" value={name} onChange={e => setName(e.target.value)}>{(opts.data?.settings || []).map((n: string) => <option key={n} value={n}>{nameOf(n)}</option>)}</select></label>
           <label>Contract<select className="inp mt-1" value={und} onChange={e => setUnd(e.target.value)}>{(opts.data?.underlyings || []).map((u: Any) => <option key={u.key} value={u.key}>{u.key}: {u.label}</option>)}</select></label>
           <label>Charges<select className="inp mt-1" value={preset} onChange={e => setPreset(e.target.value)}>{(opts.data?.presets || []).map((p: string) => <option key={p}>{p}</option>)}</select></label>
+          <label className="md:col-span-2">When to trade<select className="inp mt-1" value={signal} onChange={e => setSignal(e.target.value)}><option value="live">Live: rescore on every tick and punch the paper trade at once</option><option value="daily">Daily: decide on the close, fill at the next 09:00 open (what the backtest tests)</option></select></label>
+          {signal === 'live' && <><div className="grid grid-cols-3 gap-3 md:col-span-2">
+            <label>Signal must hold (s)<input className="inp mt-1" type="number" min={0} value={confirm} onChange={e => setConfirm(e.target.value)} /></label>
+            <label>Gap after exit (min)<input className="inp mt-1" type="number" min={0} value={gap} onChange={e => setGap(e.target.value)} /></label>
+            <label>Max entries a day<input className="inp mt-1" type="number" min={1} value={maxDay} onChange={e => setMaxDay(e.target.value)} /></label></div>
+            <p className="text-xs text-amb md:col-span-2">Live mode is not covered by the backtest: expect different (usually more frequent) trades. Only the gold price factor moves with ticks; the others use the last end of day data.</p></>}
           <div className="md:col-span-2 flex gap-6">{[['lots', 'By lots'], ['capital', 'By capital']].map(([v, t]) => <label key={v} className="flex items-center gap-2"><input type="radio" checked={mode === v} onChange={() => setMode(v)} />{t}</label>)}</div>
           {mode === 'lots' ? <label>Lots per trade<input className="inp mt-1" type="number" min={1} value={lots} onChange={e => setLots(e.target.value)} /></label>
             : <label>Paper capital (₹)<input className="inp mt-1" type="number" min={10000} step={100000} value={cap} onChange={e => setCap(e.target.value)} /></label>}
@@ -44,7 +51,7 @@ export default function Strategy() {
     </div>
     {view.data && <><Panel className="mb-6" title="Factors"><Table rows={view.data.factors} cols={Object.keys(view.data.factors[0] || {}).map(k => ({ h: k === 'used' ? 'In score' : k, num: typeof view.data.factors[0][k] === 'number', f: (r: Any) => typeof r[k] === 'number' ? num(r[k], 2) : String(r[k]) }))} /></Panel>
       <Panel title="All other settings"><Table rows={view.data.other} cols={[{ h: 'Group', f: r => <span className="text-mut">{r.Group}</span> }, { h: 'Setting', f: r => r.Setting }, { h: 'Value', f: r => <span className="whitespace-normal font-mono">{r.Value}</span> }]} /></Panel></>}
-    {dlg && pv && <Confirm title="Start the paper session" text={<>'{nameOf(name)}' on MCX {und} ({pv.contract}), {mode === 'lots' ? `${lots} lot(s) a trade, capital ${rs(pv.capital)}` : `capital ${rs(pv.capital)}, about ${pv.lots} lot(s) now`}. No orders are sent.</>} onClose={() => setDlg(false)}
-      onYes={async () => { await api('/session/start', 'POST', { settings: name, underlying: und, mode, lots: +lots, capital: +cap, preset }); reload(); nav('/live') }} />}
+    {dlg && pv && <Confirm title="Start the paper session" text={<>'{nameOf(name)}' on MCX {und} ({pv.contract}), {mode === 'lots' ? `${lots} lot(s) a trade, capital ${rs(pv.capital)}` : `capital ${rs(pv.capital)}, about ${pv.lots} lot(s) now`}. {signal === 'live' ? 'Live mode: trades on ticks.' : 'Daily mode: trades at the next open.'} No orders are sent.</>} onClose={() => setDlg(false)}
+      onYes={async () => { await api('/session/start', 'POST', { settings: name, underlying: und, mode, lots: +lots, capital: +cap, preset, signal, confirm_seconds: confirm, reentry_minutes: gap, max_entries_per_day: maxDay }); reload(); nav('/live') }} />}
   </>
 }
