@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Play } from 'lucide-react'
-import { Any, api, ist, num, rs, useOver, usePoll } from '../lib'
+import { Any, api, ist, num, rs, useMe, useOver, usePoll } from '../lib'
 import { Confirm, Err, Head, Panel, Table } from '../ui'
 
 const nameOf = (n: string) => n === '__startup__' ? 'Startup settings (last saved in the backtester)' : n
@@ -12,6 +12,7 @@ export default function Strategy() {
   const [name, setName] = useState('__startup__'), [und, setUnd] = useState('GOLDM'), [mode, setMode] = useState('lots'), [lots, setLots] = useState('1'), [cap, setCap] = useState('1000000'), [preset, setPreset] = useState('')
   const view = usePoll(`/settings/${encodeURIComponent(name)}`), [pv, setPv] = useState<Any>(null), [pvErr, setPvErr] = useState(''), [dlg, setDlg] = useState(false)
   const [signal, setSignal] = useState('live'), [confirm, setConfirm] = useState('60'), [gap, setGap] = useState('15'), [maxDay, setMaxDay] = useState('3')
+  const needPw = !!(useMe() as Any).login, [pw, setPw] = useState('')
   useEffect(() => { if (opts.data && !preset) setPreset(opts.data.default_preset) }, [opts.data, preset])
   useEffect(() => {
     let live = true; setPv(null); setPvErr('')
@@ -42,7 +43,8 @@ export default function Strategy() {
             <div className="mt-1 text-mut">Upstox margin: {pv.margin != null ? rs(pv.margin) : pv.margin_error || '—'}</div></>}</div>
         </div>
         {mode === 'capital' && pv && pv.lots === 0 && <p className="mt-3 text-sm text-amb">Too little capital for one lot with these sizing settings: no trade would open.</p>}
-        <button className="btn btn-blue mt-5" disabled={running || !pv || !o?.token?.ok} onClick={() => setDlg(true)}><Play size={16} />Start paper session</button>
+        {needPw && !running && <label className="mt-4 block max-w-xs text-sm">Password (asked only to start a new session)<input className="inp mt-1" type="password" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} /></label>}
+        <button className="btn btn-blue mt-5" disabled={running || !pv || !o?.token?.ok || (needPw && !pw)} onClick={() => setDlg(true)}><Play size={16} />Start paper session</button>
         {!o?.token?.ok && <p className="mt-2 text-sm text-amb">Add the Upstox token on the Broker page first.</p>}
       </Panel>
       <Panel title={nameOf(name)} right={view.data?.saved && `saved ${String(view.data.saved).slice(0, 16).replace('T', ' ')}`}>{s ? <div className="grid grid-cols-2 gap-4 text-sm md:grid-cols-3">{[
@@ -52,6 +54,6 @@ export default function Strategy() {
     {view.data && <><Panel className="mb-6" title="Factors"><Table rows={view.data.factors} cols={Object.keys(view.data.factors[0] || {}).map(k => ({ h: k === 'used' ? 'In score' : k, num: typeof view.data.factors[0][k] === 'number', f: (r: Any) => typeof r[k] === 'number' ? num(r[k], 2) : String(r[k]) }))} /></Panel>
       <Panel title="All other settings"><Table rows={view.data.other} cols={[{ h: 'Group', f: r => <span className="text-mut">{r.Group}</span> }, { h: 'Setting', f: r => r.Setting }, { h: 'Value', f: r => <span className="whitespace-normal font-mono">{r.Value}</span> }]} /></Panel></>}
     {dlg && pv && <Confirm title="Start the paper session" text={<>'{nameOf(name)}' on MCX {und} ({pv.contract}), {mode === 'lots' ? `${lots} lot(s) a trade, capital ${rs(pv.capital)}` : `capital ${rs(pv.capital)}, about ${pv.lots} lot(s) now`}. {signal === 'live' ? 'Live mode: trades on ticks.' : 'Daily mode: trades at the next open.'} No orders are sent.</>} onClose={() => setDlg(false)}
-      onYes={async () => { await api('/session/start', 'POST', { settings: name, underlying: und, mode, lots: +lots, capital: +cap, preset, signal, confirm_seconds: confirm, reentry_minutes: gap, max_entries_per_day: maxDay }); reload(); nav('/live') }} />}
+      onYes={async () => { await api('/session/start', 'POST', { settings: name, underlying: und, mode, lots: +lots, capital: +cap, preset, signal, confirm_seconds: confirm, reentry_minutes: gap, max_entries_per_day: maxDay, password: pw }); setPw(''); reload(); nav('/live') }} />}
   </>
 }

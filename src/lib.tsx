@@ -5,7 +5,11 @@ export class ApiError extends Error { constructor(public code: number, m: string
 // a trailing /api is dropped, because every call already starts with /api
 const BASE = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '').replace(/\/api$/, '')
 const KEY = 'gold_token'
-const token = { get: () => { try { return sessionStorage.getItem(KEY) || '' } catch { return '' } }, set: (t: string) => { try { t ? sessionStorage.setItem(KEY, t) : sessionStorage.removeItem(KEY) } catch { /* private mode */ } } }
+// the login token (never the password) stays in this browser until Logout or until the server password changes
+const token = {
+  get: () => { try { const t = localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || ''; if (t) localStorage.setItem(KEY, t); return t } catch { return '' } },
+  set: (t: string) => { try { sessionStorage.removeItem(KEY); t ? localStorage.setItem(KEY, t) : localStorage.removeItem(KEY) } catch { /* private mode */ } }
+}
 export async function api(path: string, method = 'GET', body?: Any): Promise<Any> {
   let r: Response
   try {
