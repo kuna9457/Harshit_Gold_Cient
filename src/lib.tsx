@@ -26,6 +26,13 @@ export async function api(path: string, method = 'GET', body?: Any): Promise<Any
   if (path === '/logout') token.set('')
   return d
 }
+/** Saves a file from the API (sends the login token, which a plain link cannot). */
+export async function download(path: string, name: string) {
+  const r = await fetch(BASE + '/api' + path, { credentials: 'same-origin', headers: BASE && token.get() ? { Authorization: 'Bearer ' + token.get() } : {} })
+  if (!r.ok) throw new ApiError(r.status, `Download failed (${r.status})`)
+  const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = name; a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+}
 export function usePoll(path: string | null, ms = 0) {
   const [data, setData] = useState<Any>(null), [err, setErr] = useState(''), [at, setAt] = useState(0)
   const seq = useRef(0)

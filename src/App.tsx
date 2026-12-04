@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
-import { Activity, FlaskConical, History as HistoryIcon, LayoutDashboard, LogOut, Menu, Plug, Radio, ScrollText, SlidersHorizontal } from 'lucide-react'
+import { Activity, Database, FlaskConical, History as HistoryIcon, LayoutDashboard, LogOut, Menu, Plug, Radio, ScrollText, SlidersHorizontal } from 'lucide-react'
 import { Any, ago, api, Me, num, Over, useAges, usePoll } from './lib'
 import { Err } from './ui'
 import Dashboard from './pages/Dashboard'
@@ -11,7 +11,8 @@ const Records = lazy(() => import('./pages/Records'))
 const Strategy = lazy(() => import('./pages/Strategy'))
 const Broker = lazy(() => import('./pages/Broker'))
 const Settings = lazy(() => import('./pages/Settings'))
-const NAV: Any[] = [['/', 'Dashboard', LayoutDashboard], ['/live', 'Live', Radio], ['/signals', 'Signals', Activity], ['/trades', 'Trade History', HistoryIcon], ['/records', 'Activity Logs', ScrollText], ['/settings', 'Settings & Backtest', FlaskConical], ['/strategy', 'Start Session', SlidersHorizontal], ['/broker', 'Broker', Plug]]
+const Ticks = lazy(() => import('./pages/Ticks'))
+const NAV: Any[] = [['/', 'Dashboard', LayoutDashboard], ['/live', 'Live', Radio], ['/signals', 'Signals', Activity], ['/trades', 'Trade History', HistoryIcon], ['/records', 'Activity Logs', ScrollText], ['/ticks', 'Tick Data', Database], ['/settings', 'Settings & Backtest', FlaskConical], ['/strategy', 'Start Session', SlidersHorizontal], ['/broker', 'Broker', Plug]]
 const Logo = () => <img src="/icon.svg" alt="" className="h-10 w-10" />
 
 function Login({ onIn }: { onIn: () => void }) {
@@ -62,7 +63,7 @@ function Shell({ me, onOut }: Any) {
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="flex items-start bg-bg lg:sticky lg:top-0 lg:z-20"><button aria-label="Menu" className="p-3 lg:hidden" onClick={() => setMenu(true)}><Menu size={20} /></button><div className="min-w-0 flex-1"><TopBar d={over.data} err={over.err} /></div></div>
       <main className="flex-1 p-4 sm:p-7"><Suspense fallback={<p className="text-mut">Loading…</p>}><Routes>
-        <Route path="/" element={<Dashboard />} /><Route path="/live" element={<Live />} /><Route path="/signals" element={<Signals />} /><Route path="/trades" element={<Trades />} /><Route path="/records" element={<Records />} /><Route path="/strategy" element={<Strategy />} /><Route path="/broker" element={<Broker />} /><Route path="/settings" element={<Settings />} /><Route path="*" element={<Navigate to="/" />} />
+        <Route path="/" element={<Dashboard />} /><Route path="/live" element={<Live />} /><Route path="/signals" element={<Signals />} /><Route path="/trades" element={<Trades />} /><Route path="/records" element={<Records />} /><Route path="/strategy" element={<Strategy />} /><Route path="/broker" element={<Broker />} /><Route path="/settings" element={<Settings />} /><Route path="/ticks" element={<Ticks />} /><Route path="*" element={<Navigate to="/" />} />
       </Routes></Suspense></main>
       <footer className="border-t border-line p-4 text-center text-sm text-mut">© 2026 <b className="text-white">WelthWest</b> · Gold MCX Bot. Paper trading only; no orders are sent. Trading involves risk.</footer>
     </div></div></Over.Provider></Me.Provider>
