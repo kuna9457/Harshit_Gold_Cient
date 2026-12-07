@@ -1,6 +1,7 @@
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Any, day, num, rs, tone, ist } from './lib'
-import { Col, Panel, Stat, Table, Tag } from './ui'
+import { useState } from 'react'
+import { Any, api, day, num, rs, tone, ist } from './lib'
+import { Col, Confirm, Panel, Stat, Table, Tag } from './ui'
 export const tip = { contentStyle: { background: '#111726', border: '1px solid #1f2940' } }
 const ax = { stroke: '#8a97b0', fontSize: 11 }
 const grid = <CartesianGrid stroke="#1f2940" vertical={false} />
@@ -47,5 +48,15 @@ export function Analytics({ a }: { a: Any }) {
       <Panel title="P&L of each trade"><Bars data={t} x="n" y="net_pnl" name="Net P&L" /></Panel>
     </div>
     <div className="mb-6 grid gap-6 xl:grid-cols-3"><Group title="By exit reason" rows={a.by_reason} label="Reason" /><Group title="By side" rows={a.by_side} label="Side" /><Group title="By month" rows={a.by_month} label="Month" /></div>
+  </>
+}
+
+/** Close the open paper position by hand, at the latest price. */
+export function CloseButton({ p, onDone }: { p: Any; onDone?: () => void }) {
+  const [dlg, setDlg] = useState(false)
+  return <>
+    <button className="btn btn-red" onClick={() => setDlg(true)}>Close position</button>
+    {dlg && <Confirm red title="Close the position now" text={<>Closes the {String(p.side).toLowerCase()} of {p.lots} lot(s) at the latest price{p.pnl !== undefined ? <>, unrealised {rs(p.pnl)}</> : null}. The bot will not re-enter on this same signal.</>}
+      onClose={() => setDlg(false)} onYes={async () => { await api('/position/close', 'POST'); onDone?.() }} />}
   </>
 }

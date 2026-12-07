@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Any, ago, csv, ist, num, pct, rs, tone, useAges, useOver, usePoll } from '../lib'
 import { Err, Head, Panel, Stat, Table, Tag } from '../ui'
-import { Analytics, LineBox, tradeCols } from '../parts'
+import { Analytics, CloseButton, LineBox, tradeCols } from '../parts'
 
 export default function Dashboard() {
-  const { data: d, err } = useOver(), a = useAges()
+  const { data: d, err, reload } = useOver(), a = useAges()
   const [scope, setScope] = useState('session'), an = usePoll(`/analytics?scope=${scope}`, 15000)
   const act = usePoll('/records/activity?limit=12', 10000)
   if (!d) return <><Err m={err} /><p className="text-mut">Loading…</p></>
@@ -27,7 +27,7 @@ export default function Dashboard() {
       <Stat label="Paper equity" value={rs(m.equity)} sub={`start ${rs(m.capital)}`} />
       <Stat label="Live price" value={num(m.price, 0)} sub={a.tick !== null ? `tick ${ago(a.tick)}` : d.feed?.connected ? 'waiting for ticks' : 'feed down'} />
     </div>}
-    {s && <Panel className="mb-6" title="Next action" right={d.trader?.last && <>last: {d.trader.last.split(' (')[0]} · {ist(d.trader.last_at, true)}</>}><p className="text-sm">{d.next || 'The trader is doing its first calculation…'}</p></Panel>}
+    {s && <Panel className="mb-6" title="Next action" right={<span className="flex items-center gap-3">{d.trader?.last && <>last: {d.trader.last.split(' (')[0]} · {ist(d.trader.last_at, true)}</>}{p && <CloseButton p={{ ...p, pnl: m?.unrealised }} onDone={reload} />}</span>}><p className="text-sm">{d.next || 'The trader is doing its first calculation…'}</p></Panel>}
     <Analytics a={an.data} />
     {eq.length > 1 && <Panel className="mb-6" title="Paper equity since the session started (daily)"><LineBox data={eq} x="t" y="v" name="Equity" /></Panel>}
     <div className="mb-6 grid gap-6 xl:grid-cols-[3fr_2fr]">

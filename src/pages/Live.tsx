@@ -4,7 +4,7 @@ import { CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer,
 import { Square } from 'lucide-react'
 import { Any, ago, api, ist, num, pct, rs, tone, useAges, usePoll } from '../lib'
 import { Confirm, Err, Head, Panel, Stat, Table, Tag } from '../ui'
-import { tip } from '../parts'
+import { CloseButton, tip } from '../parts'
 
 const ax = { stroke: '#8a97b0', fontSize: 11 }
 const light = (l: string) => <span className="text-base">{l}</span>
@@ -55,7 +55,7 @@ export default function Live() {
         <Line dataKey="ltp" stroke="#3b82f6" dot={false} type="stepAfter" isAnimationActive={false} /></ComposedChart></ResponsiveContainer></div> : <p className="py-20 text-center text-mut">Waiting for ticks…</p>}</Panel>
       <Panel title="Trade tape"><Table rows={d.tape || []} empty="No trades yet" cols={[{ h: 'Time', f: r => String(r.time).slice(11, 19) }, { h: 'Price', num: true, f: r => num(r.price, 0) }, { h: 'Lots', num: true, f: r => num(r.lots, 0) }, { h: 'Side', f: r => <Tag v={r.side} /> }]} /></Panel>
     </div>
-    <Panel className="mb-6" title={p ? <>Open position <Tag v={p.side} /></> : 'Open position'}>{!p ? <p className="py-4 text-center text-mut">Flat: no open position.</p> : <div className="grid gap-6 xl:grid-cols-[2fr_3fr]">
+    <Panel className="mb-6" title={p ? <>Open position <Tag v={p.side} /></> : 'Open position'} right={p && <CloseButton p={p} onDone={reload} />}>{!p ? <p className="py-4 text-center text-mut">Flat: no open position.</p> : <div className="grid gap-6 xl:grid-cols-[2fr_3fr]">
       <Table rows={p.rows} cols={[{ h: 'Item', f: r => <span className="text-mut">{r[0]}</span> }, { h: 'Value', f: r => <span className="whitespace-normal">{r[1]}</span> }]} />
       <div className="min-w-0"><div className="mb-4 grid grid-cols-3 gap-4"><Stat label="Unrealised" value={rs(p.pnl)} cls={tone(p.pnl)} sub={`${num(p.r)} R`} /><Stat label="To stop" value={p.stop ? num(Math.abs(m.price - p.stop), 0) : 'off'} sub={p.stop ? `at ${num(p.stop, 0)}` : ''} /><Stat label="To target" value={p.target ? num(Math.abs(p.target - m.price), 0) : 'off'} sub={p.target ? `at ${num(p.target, 0)}` : ''} /></div>
         <Ladder p={p} px={m.price} /></div></div>}</Panel>
