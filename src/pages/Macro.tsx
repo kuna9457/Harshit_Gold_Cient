@@ -60,6 +60,11 @@ export default function Macro() {
           <p className="mt-3 text-xs text-mut">Score = sum of (weight × r × Z) × 50. Beta = r × gold volatility ÷ factor volatility: gold's % move for a 1% factor move (1 bp for yields). Joint betas come from one regression of all factors, so a shared shock is not counted twice. All moves are same-day: this describes the day, it does not forecast the next one. Silver is itself a precious metal, so much of the R² comes from the two moving together.</p>
           {Object.keys(d.extra_errors).length > 0 && <p className="mt-2 text-xs text-amb">Could not load: {Object.keys(d.extra_errors).join(', ')}. Their weight is shared among the others.</p>}
         </Panel>
+        {P.compare?.length > 0 && <Panel className="mb-6" title="Expected gold move from macro vs actual move" right={P.compare_stats?.corr !== null && <>correlation {num(P.compare_stats.corr)} · right direction {num(P.compare_stats.hit, 0)}% of {P.compare_stats.view_days} days with a view</>}>
+          <div className="h-72"><ResponsiveContainer><LineChart data={P.compare.map((h: Any) => ({ t: day(h.t), expected: h.expected, actual: h.actual }))}><CartesianGrid stroke="#1f2940" vertical={false} /><XAxis dataKey="t" {...ax} minTickGap={60} /><YAxis {...ax} width={56} tickFormatter={(v: Any) => v + '%'} /><ReferenceLine y={0} stroke="#8a97b0" />
+            <Tooltip {...tip} formatter={(v: Any, n: Any) => [pct(v), n]} /><Legend /><Line dataKey="actual" name="Actual gold move" stroke="#f5a524" dot={false} strokeWidth={1.5} isAnimationActive={false} /><Line dataKey="expected" name="Expected from macro" stroke="#3b82f6" dot={false} strokeWidth={1.5} isAnimationActive={false} /></LineChart></ResponsiveContainer></div>
+          <p className="mt-2 text-xs text-mut">Each day's expected move comes from a regression fitted on the {P.window} days before it, so it never uses that day's own gold move. If the two lines move together, macro explains gold; if they do not, treat the pressure score as noise.</p>
+        </Panel>}
         <Panel className="mb-6" title="Macro pressure, last 250 days" right="±40 = strong"><LineBox data={P.history.map((h: Any) => ({ t: day(h.t), v: h.v }))} x="t" y="v" name="Score" zero /></Panel>
       </>}
       <div className="mb-6 grid gap-6 xl:grid-cols-2">
