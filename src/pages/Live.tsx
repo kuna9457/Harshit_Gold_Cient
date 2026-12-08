@@ -19,7 +19,7 @@ export default function Live() {
   const marks = (d.marks || []).flatMap((x: Any) => [{ d: String(x.entry_date).slice(0, 10), e: x.entry_price }, ...(x.exit_reason !== 'End of test' ? [{ d: String(x.exit_date).slice(0, 10), x: x.exit_price }] : [])])
   const daily = bars.map((b: Any) => ({ ...b, ...Object.assign({}, ...marks.filter((k: Any) => k.d === b.d)) }))
   return <>
-    <Head title="Live" sub={<>'{s.strategy}' · MCX {s.underlying} ({f.contract || '…'}) · since {ist(s.started)} IST · paper</>}>
+    <Head title="Live" sub={<>'{s.strategy}' · MCX {s.underlying} ({f.contract || '…'}) · since {ist(s.started)} IST · paper{s.upstox_auto ? ' · Upstox auto' : ''}</>}>
       <select className="inp !w-auto" value={win} onChange={e => setWin(e.target.value)}>{[['300', 'Ticks: 5 min'], ['900', '15 min'], ['3600', '1 hour']].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
       <button className="btn btn-red" onClick={() => setDlg(true)}><Square size={16} />Stop session</button>
     </Head>
@@ -36,7 +36,7 @@ export default function Live() {
     </div>
     <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
       <Stat label="Last traded price" value={num(f.ltp, 0)} sub={f.ltt ? `${num(f.ltq, 0)} lot(s) at ${ist(f.ltt, true).slice(11)}` : ''} />
-      <Stat label="Bid / Ask" value={f.bid ? `${num(f.bid, 0)} / ${num(f.ask, 0)}` : '—'} sub={f.bid ? `spread ${num(f.ask - f.bid, 0)}` : ''} />
+      <Stat label="Bid / Ask" value={f.bid ? `${num(f.bid, 0)} / ${num(f.ask, 0)}` : '—'} sub={f.bid ? `spread ${num(f.ask - f.bid, 0)}${f.slippage_1lot_bps != null ? ` · depth slip ${num(f.slippage_1lot_bps, 2)} bp` : ''}` : ''} />
       <Stat label="Day" value={f.day ? `${num(f.day.low, 0)} – ${num(f.day.high, 0)}` : '—'} sub={f.day ? `open ${num(f.day.open, 0)} · vol ${num(f.day.volume, 0)}` : ''} />
       <Stat label="Total P&L" value={m ? rs(m.total) : '—'} cls={tone(m?.total)} sub={m ? pct(m.total_pct) : ''} />
       <Stat label="Today" value={m ? rs(m.today) : '—'} cls={tone(m?.today)} />
