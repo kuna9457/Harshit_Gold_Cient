@@ -8,7 +8,7 @@ const START = '__startup__', RUN = '__running__'
 const ax = { stroke: '#8a97b0', fontSize: 11 }
 const COLORS = ['#3b82f6', '#f5a524', '#22b455', '#f0525f', '#a78bfa', '#22d3ee', '#f472b6']
 const dir = (d: Any) => d > 0 ? '+1 (rises with gold)' : d < 0 ? '-1 (against gold)' : '—'
-const move = (r: Any) => r.move === null ? '—' : (r.move > 0 ? '+' : '') + num(r.move, r.unit === 'bp' ? 1 : 2) + (r.unit === 'bp' ? ' bp' : '%')
+const move = (r: Any) => r.move === null ? '—' : (r.move > 0 ? '+' : '') + num(r.move, r.unit === '%' ? 2 : 1) + (r.unit === '%' ? '%' : ' ' + r.unit)
 const Pick = ({ label, value, set, options }: Any) => <label className="text-sm">{label}<select className="inp mt-1" value={value} onChange={e => set(e.target.value)}>{options.map(([v, t]: Any) => <option key={v} value={v}>{t}</option>)}</select></label>
 
 /** Macro factors by category, Pearson correlation with gold, and a macro pressure score. Information only: no trade uses it. */
@@ -17,7 +17,9 @@ export default function Macro() {
   const [settings, setSettings] = useState(START), [market, setMarket] = useState('MCX'), [basis, setBasis] = useState('change')
   const [horizon, setHorizon] = useState('1'), [years, setYears] = useState('5'), [win, setWin] = useState('60')
   const [input, setInput] = useState('dxy'), [hidden, setHidden] = useState<string[]>([]), [dlg, setDlg] = useState(false), [msg, setMsg] = useState('')
-  const q = `/macro?settings=${encodeURIComponent(settings)}&market=${market}&basis=${basis}&horizon=${horizon}&years=${years}&window=${win}`
+  const [off, setOff] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('macroOff') || '[]') } catch { return [] } })
+  const saveOff = (v: string[]) => { setOff(v); localStorage.setItem('macroOff', JSON.stringify(v)) }
+  const q = `/macro?settings=${encodeURIComponent(settings)}&market=${market}&basis=${basis}&horizon=${horizon}&years=${years}&window=${win}&off=${off.join(',')}`
   const { data: d, err, reload } = usePoll(q, 300000)
   const inp = usePoll(`/macro/input?key=${input}&market=${market}&years=${years}`)
   const names: string[] = opts.data?.settings || [START]
@@ -26,6 +28,8 @@ export default function Macro() {
   const corr = d ? [...d.correlation].filter((r: Any) => r.r !== null).sort((a: Any, b: Any) => a.r - b.r) : []
   const flips = corr.filter((r: Any) => r.suggested !== r.current && Math.abs(r.r) >= .2) // a negligible r says nothing about direction
   const P = d?.pressure
+  const ticked = (P?.factors || []).filter((f: Any) => !off.includes(f.key)).length
+  const signed = (v: Any, n: number) => v === null ? '—' : (v > 0 ? '+' : '') + num(v, n)
   const apply = async () => {
     const path = '/settings-doc/' + encodeURIComponent(settings), doc = await api(path)
     flips.forEach((r: Any) => { doc.params['dir_' + r.key] = r.suggested })
@@ -46,6 +50,12 @@ export default function Macro() {
     </Panel>
     {!d ? <p className="text-mut">{err ? 'The server needs the macro update if this stays.' : 'Calculating…'}</p> : <>
       {P && <>
+        <Panel className="mb-4" title="Factors in the macro calculation" right={<>{ticked} of {P.factors.length} ticked{off.length > 0 && <button className="btn ml-3" onClick={() => saveOff([])}>Tick all</button>}</>}>
+          <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">{P.factors.map((f: Any) => <label key={f.key} className="flex cursor-pointer items-center gap-2">
+            <input type="checkbox" checked={!off.includes(f.key)} disabled={!off.includes(f.key) && ticked <= 1} onChange={e => saveOff(e.target.checked ? off.filter(k => k !== f.key) : [...off, f.key])} />
+            <span className={off.includes(f.key) ? 'text-mut' : ''}>{f.label}{!f.strategy && <span className="text-mut"> (not in strategy)</span>}</span></label>)}</div>
+          <p className="mt-2 text-xs text-mut">Tick or untick to recalculate everything below. This changes only this page, never your strategy or trades.</p>
+        </Panel>
         <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Stat label="Macro pressure (-100 to +100)" value={num(P.score, 1)} cls={tone(P.score)} sub={`${P.band} · ${day(P.as_of)}`} />
           <Stat label="Expected gold move that day" value={pct(P.expected)} cls={tone(P.expected)} sub="joint regression" />
@@ -53,11 +63,16 @@ export default function Macro() {
           <Stat label="Explained by macro (R²)" value={num(P.r2 * 100, 0) + '%'} sub={P.r2 < .15 ? 'weak: treat the figures as noise' : P.r2 < .35 ? 'modest' : 'meaningful'} />
         </div>
         {P.divergence && <p className="mb-4 rounded-lg border border-amber-900 bg-amber-950/40 px-4 py-2 text-sm text-amber-300">Divergence: {P.divergence} In past data this has not been a reliable forecast.</p>}
+        <Panel className="mb-6" title="Which factors matter" right={<>all ticked together: correlation {num(P.compare_stats.corr)} · right direction {num(P.compare_stats.hit, 0)}%</>}>
+          <Table rows={[...P.rows].sort((a: Any, b: Any) => (b.corr_added ?? -9) - (a.corr_added ?? -9))} cols={[{ h: 'Factor', f: r => r.label }, { h: 'Correlation added', num: true, f: r => <b className={tone(r.corr_added)}>{signed(r.corr_added, 3)}</b> },
+            { h: 'Direction hits added', num: true, f: r => r.hit_added === null ? '—' : <span className={tone(r.hit_added)}>{signed(r.hit_added, 1)} pts</span> }, { h: 'Correlation on its own', num: true, f: r => signed(r.solo_corr, 2) }]} />
+          <p className="mt-3 text-xs text-mut">"Added" compares the result with and without that factor over the last {P.compare_stats.days} days. Large and positive = it matters. Near zero = it adds nothing, or another ticked factor already carries the same information. Negative = the match is better without it.</p>
+        </Panel>
         <Panel className="mb-6" title="How the pressure score is built" right={`last ${P.window} days`}>
-          <Table rows={P.rows} cols={[{ h: 'Factor', f: r => r.label }, { h: 'Latest data', f: r => <span className={r.carried_days > 0 ? 'text-amb' : ''}>{day(r.data_date)}{r.carried_days > 0 ? ` · carried ${r.carried_days}d` : ''}</span> }, { h: 'Weight', num: true, f: r => num(r.weight, 0) + '%' }, { h: 'Pearson r', num: true, f: r => <span className={tone(r.r)}>{num(r.r)}</span> },
+          <Table rows={P.rows} cols={[{ h: 'Factor', f: r => r.label }, { h: 'Latest data', f: r => <span className={r.carried_days > 0 ? 'text-amb' : ''}>{day(r.data_date)}{r.lagged ? ' · previous day' : ''}{r.carried_days > 0 ? ` · carried ${r.carried_days}d` : ''}</span> }, { h: 'Weight', num: true, f: r => num(r.weight, 0) + '%' }, { h: 'Pearson r', num: true, f: r => <span className={tone(r.r)}>{num(r.r)}</span> },
             { h: "Day's move", num: true, f: move }, { h: 'Z (±2)', num: true, f: r => num(r.z) }, { h: 'Score points', num: true, f: r => <b className={tone(r.part)}>{num(r.part, 1)}</b> },
             { h: 'Beta alone', num: true, f: r => num(r.beta, r.unit === 'bp' ? 4 : 2) }, { h: 'Gold move alone', num: true, f: r => pct(r.expected) }, { h: 'Beta joint', num: true, f: r => num(r.joint, r.unit === 'bp' ? 4 : 2) }]} />
-          <p className="mt-3 text-xs text-mut">Score = sum of (weight × r × Z) × 50. Beta = r × gold volatility ÷ factor volatility: gold's % move for a 1% factor move (1 bp for yields). Joint betas come from one regression of all factors, so a shared shock is not counted twice. All moves are same-day: this describes the day, it does not forecast the next one. Silver is itself a precious metal, so much of the R² comes from the two moving together.</p>
+          <p className="mt-3 text-xs text-mut">Score = sum of (weight × r × Z) × 50, with your strategy weights (silver and S&P count as 5). Technical, Gold ETF flow and Price trend come from gold's own price, so the previous day's value is used. Beta = r × gold volatility ÷ factor volatility: gold's % move for a 1% factor move (1 bp for yields). Joint betas come from one regression of all factors, so a shared shock is not counted twice. All other moves are same-day: this describes the day, it does not forecast the next one. Silver is itself a precious metal, so much of the R² comes from the two moving together.</p>
           {Object.keys(d.extra_errors).length > 0 && <p className="mt-2 text-xs text-amb">Could not load: {Object.keys(d.extra_errors).join(', ')}. Their weight is shared among the others.</p>}
         </Panel>
         {P.compare?.length > 0 && <Panel className="mb-6" title="Expected gold move from macro vs actual move" right={P.compare_stats?.corr !== null && <>correlation {num(P.compare_stats.corr)} · right direction {num(P.compare_stats.hit, 0)}% of {P.compare_stats.view_days} days with a view</>}>
