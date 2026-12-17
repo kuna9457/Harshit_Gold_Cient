@@ -20,12 +20,12 @@ export default function Backtest15() {
   const [name, setName] = useState('MCX Technical 15m (S2+S5+S6)')
   const doc = usePoll(`/s15/setting?name=${encodeURIComponent(name)}`), data = usePoll('/s15/data')
   const [p, setP] = useState<Any>(null), [inst, setInst] = useState('GOLDM'), [mode, setMode] = useState('technical_15m')
-  const [start, setStart] = useState(''), [end, setEnd] = useState(''), [lots, setLots] = useState('1'), [cm, setCm] = useState('1')
+  const [start, setStart] = useState(''), [end, setEnd] = useState(''), [lots, setLots] = useState('1'), [cm, setCm] = useState('1'), [cap, setCap] = useState('300000')
   const [res, setRes] = useState<Any>(null), [busy, setBusy] = useState(false), [bad, setBad] = useState(''), [sel, setSel] = useState('')
   useEffect(() => { if (doc.data) { setP(doc.data.params); setInst(doc.data.params.instrument || 'GOLDM'); setLots(String(doc.data.params.s15_lots || 1)) } }, [doc.data])
   const run = async () => {
     setBusy(true); setBad('')
-    try { setRes(await api('/s15/backtest', 'POST', { instrument: inst, start, end, lots: +lots, cost_mult: +cm, params: { ...p, instrument: inst } })) }
+    try { setRes(await api('/s15/backtest', 'POST', { instrument: inst, start, end, lots: +lots, cost_mult: +cm, capital: +cap, params: { ...p, instrument: inst } })) }
     catch (e: Any) { setBad(e.message) } finally { setBusy(false) }
   }
   const specs = doc.data?.specs || {}, d = data.data?.[inst]
@@ -54,6 +54,7 @@ export default function Backtest15() {
             <label>From (signal date)<input className="inp mt-1" type="date" value={start} onChange={e => setStart(e.target.value)} /></label>
             <label>To<input className="inp mt-1" type="date" value={end} onChange={e => setEnd(e.target.value)} /></label>
             <label>Lots per trade<input className="inp mt-1" type="number" min={1} value={lots} onChange={e => setLots(e.target.value)} /></label>
+            <label>Capital (₹) for drawdown %<input className="inp mt-1" type="number" min={50000} step={50000} value={cap} onChange={e => setCap(e.target.value)} /></label>
             <label>Charges multiplier<select className="inp mt-1" value={cm} onChange={e => setCm(e.target.value)}>{['1', '1.5', '2'].map(v => <option key={v} value={v}>x{v}</option>)}</select></label>
             {p && edit.map(k => specs[k].kind === 'bool'
               ? <label key={k} className="flex items-center gap-2"><input type="checkbox" checked={!!p[k]} onChange={e => setP({ ...p, [k]: e.target.checked })} />{specs[k].label}</label>
@@ -72,7 +73,7 @@ export default function Backtest15() {
         <Stat label="Net P&L" value={<span className={tone(s.net_pnl)}>{rs(s.net_pnl)}</span>} sub={`gross ${rs(s.gross_pnl)}`} />
         <Stat label="Trades" value={num(s.trades, 0)} /><Stat label="Trades / week" value={num(s.trades_per_week, 1)} />
         <Stat label="Win rate" value={`${num(s.win_rate, 1)}%`} /><Stat label="Profit factor" value={num(s.profit_factor, 2)} />
-        <Stat label="Max drawdown" value={<span className="text-down">{rs(s.max_drawdown)}</span>} /><Stat label="Average hold" value={hrs(s.avg_hold_hours)} />
+        <Stat label="Max drawdown" value={<span className="text-down">{num(s.max_drawdown_pct, 1)}%</span>} sub={`${rs(s.max_drawdown)} on ₹${num(s.capital, 0)} capital`} /><Stat label="Average hold" value={hrs(s.avg_hold_hours)} />
         <Stat label="Charges + spread" value={rs(s.charges)} sub={`${num(s.charges / Math.max(s.gross_pnl, 1) * 100, 0)}% of gross`} />
       </div>
       <p className="mb-4 text-xs text-mut">{res.instrument}, {res.lots} lot(s) ({num(res.units, 0)} × price per 10 g = ₹ per point), data {ist(res.first).slice(0, 10)} to {ist(res.last).slice(0, 10)}, {res.seconds}s. With several strategies ticked each keeps its own position, so up to one position per strategy can be open at once.</p>

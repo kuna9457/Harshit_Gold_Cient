@@ -9,14 +9,14 @@ const yes = (v: Any) => v ? <span className="text-up">yes</span> : <span classNa
 /** Live PAPER trading of the 15m strategies. Each strategy trades on its own. No broker orders are sent. */
 export default function Live15() {
   const v = usePoll('/s15/live', 5000), doc = usePoll('/s15/setting')
-  const [inst, setInst] = useState('GOLDM'), [lots, setLots] = useState('1'), [use, setUse] = useState<Any>({ s2: true, s5: true, s6: true })
+  const [inst, setInst] = useState('GOLDM'), [lots, setLots] = useState('1'), [tp, setTp] = useState('0'), [use, setUse] = useState<Any>({ s2: true, s5: true, s6: true })
   const [bad, setBad] = useState(''), [busy, setBusy] = useState(false)
   const st = v.data?.state || {}, on = !!st.on, f = st.filters || {}, status = v.data?.status || {}
   const act = async (path: string, body: Any) => {
     setBusy(true); setBad('')
     try { await api(path, 'POST', body); v.reload?.() } catch (e: Any) { setBad(e.message) } finally { setBusy(false) }
   }
-  const start = () => act('/s15/live/start', { instrument: inst, lots: +lots, params: { s15_use_s2: use.s2, s15_use_s5: use.s5, s15_use_s6: use.s6 } })
+  const start = () => act('/s15/live/start', { instrument: inst, lots: +lots, params: { s15_use_s2: use.s2, s15_use_s5: use.s5, s15_use_s6: use.s6, s15_tp_r: +tp } })
   const tr: Any[] = [...(st.trades || [])].reverse(), sg: Any[] = [...(st.signals || [])].reverse()
   const open: Any[] = Object.entries(st.positions || {}).filter(([, p]) => p).map(([k, p]: Any) => {
     const s = p.side === 'Long' ? 1 : -1, px = status.price ?? null, sl0 = p.entry - s * p.dist
@@ -36,11 +36,12 @@ export default function Live15() {
     </div>
     <Panel className="mb-6" title={on ? 'Running' : 'Start a 15m paper session'}>
       {on ? <div className="flex flex-wrap items-center gap-4 text-sm">
-        <span>Started {ist(st.started)} · strategies {Object.keys(NAMES).filter(k => st.params?.[`s15_use_${k.toLowerCase()}`]).join(', ')} · last bar {ist(st.last_bar)}</span>
+        <span>Started {ist(st.started)} · take profit {st.params?.s15_tp_r > 0 ? `${st.params.s15_tp_r} R` : 'none (trailing)'} · strategies {Object.keys(NAMES).filter(k => st.params?.[`s15_use_${k.toLowerCase()}`]).join(', ')} · last bar {ist(st.last_bar)}</span>
         <button className="btn" disabled={busy} onClick={() => act('/s15/live/stop', { close_positions: true })}><Square size={16} />Stop and close positions</button>
       </div> : <div className="flex flex-wrap items-end gap-4 text-sm">
         <label>Instrument<select className="inp mt-1" value={inst} onChange={e => setInst(e.target.value)}><option value="GOLDM">GOLDM: 100 g</option><option value="GOLD">GOLD: 1 kg</option></select></label>
         <label>Lots per strategy<input className="inp mt-1 !w-24" type="number" min={1} value={lots} onChange={e => setLots(e.target.value)} /></label>
+        <label>Take profit<select className="inp mt-1" value={tp} onChange={e => setTp(e.target.value)}><option value="0">None (trailing stop only)</option>{['1', '1.5', '2', '3', '4'].map(v => <option key={v} value={v}>{v} R</option>)}</select></label>
         {['s2', 's5', 's6'].map(k => <label key={k} className="flex items-center gap-2"><input type="checkbox" checked={use[k]} onChange={e => setUse({ ...use, [k]: e.target.checked })} />{k.toUpperCase()} {NAMES[k.toUpperCase()]}</label>)}
         <button className="btn btn-blue" disabled={busy || !Object.values(use).some(Boolean)} onClick={start}><Play size={16} />Start paper trading</button>
         <span className="text-xs text-mut">Uses the saved setting "MCX Technical 15m (S2+S5+S6)".</span>
@@ -68,7 +69,7 @@ export default function Live15() {
         { h: 'Entry time (IST)', f: r => ist(r.entry_time) }, { h: 'Entry', num: true, f: r => num(r.entry, 0) },
         { h: 'Initial SL', num: true, f: r => num(r.sl0, 0) }, { h: 'Current SL', num: true, f: r => <span className={r.stop !== r.sl0 ? 'text-blue-400 font-semibold' : ''}>{num(r.stop, 0)}</span> },
         { h: 'SL state', f: r => r.state }, { h: 'Breakeven / trail starts at', num: true, f: r => num(r.be, 0) },
-        { h: 'Target', f: () => <span className="text-mut">none (trailing)</span> },
+        { h: 'Target (TP)', num: true, f: r => r.target ? num(r.target, 0) : <span className="text-mut">none (trailing)</span> },
         { h: 'Live price', num: true, f: r => num(r.px, 0) }, { h: 'Points to SL', num: true, f: r => num(r.toSl, 0) },
         { h: 'Open R', num: true, f: r => <span className={tone(r.R)}>{num(r.R, 2)}</span> },
         { h: 'Open P&L (gross)', num: true, f: r => <span className={tone(r.pnl)}>{rs(r.pnl)}</span> },
