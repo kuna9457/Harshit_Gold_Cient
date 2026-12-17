@@ -1,0 +1,79 @@
+import { useState } from 'react'
+import { Play, Square } from 'lucide-react'
+import { Any, api, csv, ist, num, rs, tone, usePoll } from '../lib'
+import { Err, Head, Panel, Stat, Table } from '../ui'
+
+const NAMES: Record<string, string> = { S2: 'VWAP reclaim', S5: 'Z-score pullback', S6: 'Stochastic turn' }
+const yes = (v: Any) => v ? <span className="text-up">yes</span> : <span className="text-mut">no</span>
+
+/** Live PAPER trading of the 15m strategies. Each strategy trades on its own. No broker orders are sent. */
+export default function Live15() {
+  const v = usePoll('/s15/live', 5000), doc = usePoll('/s15/setting')
+  const [inst, setInst] = useState('GOLDM'), [lots, setLots] = useState('1'), [use, setUse] = useState<Any>({ s2: true, s5: true, s6: true })
+  const [bad, setBad] = useState(''), [busy, setBusy] = useState(false)
+  const st = v.data?.state || {}, on = !!st.on, f = st.filters || {}, status = v.data?.status || {}
+  const act = async (path: string, body: Any) => {
+    setBusy(true); setBad('')
+    try { await api(path, 'POST', body); v.reload?.() } catch (e: Any) { setBad(e.message) } finally { setBusy(false) }
+  }
+  const start = () => act('/s15/live/start', { instrument: inst, lots: +lots, params: { s15_use_s2: use.s2, s15_use_s5: use.s5, s15_use_s6: use.s6 } })
+  const tr: Any[] = [...(st.trades || [])].reverse(), sg: Any[] = [...(st.signals || [])].reverse()
+  return <>
+    <Head title="15m Live (paper)" sub="S2, S5 and S6 each trade on their own on live MCX prices: own position, own stop and trail. Paper only: no orders are sent to any broker." />
+    <Err m={bad || v.err || doc.err || status.error} />
+    <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-5">
+      <Stat label="Session" value={on ? <span className="text-up">Running</span> : 'Stopped'} sub={on ? `${st.instrument}, ${st.lots} lot(s)` : ''} />
+      <Stat label="Market" value={status.market_open ? 'Open' : 'Closed'} sub={`closes ${String(v.data?.close_ist || '').slice(11, 16)} IST`} />
+      <Stat label="Live price" value={num(status.price, 0)} sub={status.source || ''} />
+      <Stat label="Closed trades" value={num((st.trades || []).length, 0)} />
+      <Stat label="Net P&L (paper)" value={<span className={tone(v.data?.net)}>{rs(v.data?.net)}</span>} />
+    </div>
+    <Panel className="mb-6" title={on ? 'Running' : 'Start a 15m paper session'}>
+      {on ? <div className="flex flex-wrap items-center gap-4 text-sm">
+        <span>Started {ist(st.started)} · strategies {Object.keys(NAMES).filter(k => st.params?.[`s15_use_${k.toLowerCase()}`]).join(', ')} · last bar {ist(st.last_bar)}</span>
+        <button className="btn" disabled={busy} onClick={() => act('/s15/live/stop', { close_positions: true })}><Square size={16} />Stop and close positions</button>
+      </div> : <div className="flex flex-wrap items-end gap-4 text-sm">
+        <label>Instrument<select className="inp mt-1" value={inst} onChange={e => setInst(e.target.value)}><option value="GOLDM">GOLDM: 100 g</option><option value="GOLD">GOLD: 1 kg</option></select></label>
+        <label>Lots per strategy<input className="inp mt-1 !w-24" type="number" min={1} value={lots} onChange={e => setLots(e.target.value)} /></label>
+        {['s2', 's5', 's6'].map(k => <label key={k} className="flex items-center gap-2"><input type="checkbox" checked={use[k]} onChange={e => setUse({ ...use, [k]: e.target.checked })} />{k.toUpperCase()} {NAMES[k.toUpperCase()]}</label>)}
+        <button className="btn btn-blue" disabled={busy || !Object.values(use).some(Boolean)} onClick={start}><Play size={16} />Start paper trading</button>
+        <span className="text-xs text-mut">Uses the saved setting "MCX Technical 15m (S2+S5+S6)".</span>
+      </div>}
+    </Panel>
+    <div className="mb-6 grid gap-6 xl:grid-cols-3">
+      {Object.keys(NAMES).map(k => {
+        const p = st.positions?.[k], last = sg.find(s => s.strategy === k), mine = (st.trades || []).filter((t: Any) => t.strategy === k)
+        const net = mine.reduce((a: number, t: Any) => a + t.net_pnl, 0)
+        const live = p && status.price ? (p.side === 'Long' ? 1 : -1) * (status.price - p.entry) * p.units : null
+        return <Panel key={k} title={`${k} ${NAMES[k]}`}>
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <div><div className="text-mut">Position</div><div className={p ? (p.side === 'Long' ? 'text-up font-semibold' : 'text-down font-semibold') : 'text-mut'}>{p ? `${p.side} @ ${num(p.entry, 0)}` : 'Flat'}</div></div>
+            <div><div className="text-mut">Stop {p && p.stop !== p.entry - (p.side === 'Long' ? 1 : -1) * p.dist ? '(moved)' : ''}</div><div>{p ? num(p.stop, 0) : '—'}</div></div>
+            <div><div className="text-mut">Open P&L (before charges)</div><div className={tone(live)}>{live == null ? '—' : rs(live)}</div></div>
+            <div><div className="text-mut">Closed: trades / net</div><div>{mine.length} / <span className={tone(net)}>{rs(net)}</span></div></div>
+            <div className="col-span-2"><div className="text-mut">Last signal</div><div>{last ? `${last.side} at ${ist(last.bar)} · ${last.taken ? 'taken' : 'skipped: ' + last.blocked}` : '—'}</div></div>
+          </div>
+        </Panel>
+      })}
+    </div>
+    <Panel className="mb-6" title={`Trend filters (last closed bar ${ist(f.bar)}, next decision ${ist(f.next_close)})`}>
+      {!f.bar ? <p className="text-mut">Shown after the first closed bar while the session runs.</p> : <div className="grid grid-cols-2 gap-3 text-sm md:grid-cols-5">
+        {[['Longs allowed', yes(f.long_ok)], ['Shorts allowed', yes(f.short_ok)], ['4h bias up', yes(f.h4_long)], ['4h bias down', yes(f.h4_short)], ['Daily filter (shorts)', yes(f.d1_short)],
+          ['1h trend', f.h1_trend > 0 ? 'up' : f.h1_trend < 0 ? 'down' : '—'], ['1h stretch (ATR)', num(f.h1_ext, 2)], ['1h ATR', num(f.h1_atr, 0)], ['Close', num(f.close, 0)],
+          ['Signals S2 / S5 / S6', ['S2', 'S5', 'S6'].map(s => f.signals?.[s] > 0 ? '▲' : f.signals?.[s] < 0 ? '▼' : '·').join(' ')]]
+          .map(([a, b]: Any) => <div key={a}><div className="text-mut">{a}</div><div className="font-semibold">{b}</div></div>)}</div>}
+    </Panel>
+    <Panel className="mb-6" title={`Closed paper trades (${tr.length})`} right={<button className="btn" onClick={() => csv('s15_live_trades.csv', tr)}>CSV</button>}>
+      <Table rows={tr} cols={[
+        { h: 'Strategy', f: r => r.strategy }, { h: 'Side', f: r => <span className={r.side === 'Long' ? 'text-up' : 'text-down'}>{r.side}</span> },
+        { h: 'Entry (IST)', f: r => ist(r.entry_time) }, { h: 'Exit (IST)', f: r => ist(r.exit_time) },
+        { h: 'Entry', num: true, f: r => num(r.entry, 0) }, { h: 'Exit', num: true, f: r => num(r.exit, 0) },
+        { h: 'R (net)', num: true, f: r => <span className={tone(r.R_net)}>{num(r.R_net, 2)}</span> }, { h: 'Charges', num: true, f: r => rs(r.charges) },
+        { h: 'Net', num: true, f: r => <span className={tone(r.net_pnl)}>{rs(r.net_pnl)}</span> }, { h: 'Exit reason', f: r => r.exit_reason }]} />
+    </Panel>
+    <Panel title={`Signals (${sg.length})`}>
+      <Table rows={sg.slice(0, 100)} cols={[{ h: 'Bar (IST)', f: r => ist(r.bar) }, { h: 'Strategy', f: r => r.strategy }, { h: 'Side', f: r => r.side },
+        { h: 'Price', num: true, f: r => num(r.price, 0) }, { h: 'Result', f: r => r.taken ? <span className="text-up">taken</span> : `skipped: ${r.blocked}` }]} />
+    </Panel>
+  </>
+}
