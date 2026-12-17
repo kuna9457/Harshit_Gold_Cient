@@ -18,6 +18,12 @@ export default function Live15() {
   }
   const start = () => act('/s15/live/start', { instrument: inst, lots: +lots, params: { s15_use_s2: use.s2, s15_use_s5: use.s5, s15_use_s6: use.s6 } })
   const tr: Any[] = [...(st.trades || [])].reverse(), sg: Any[] = [...(st.signals || [])].reverse()
+  const open: Any[] = Object.entries(st.positions || {}).filter(([, p]) => p).map(([k, p]: Any) => {
+    const s = p.side === 'Long' ? 1 : -1, px = status.price ?? null, sl0 = p.entry - s * p.dist
+    return { ...p, k, sl0, be: p.entry + s * p.dist, px, toSl: px == null ? null : s * (px - p.stop),
+      R: px == null ? null : s * (px - p.entry) / p.dist, pnl: px == null ? null : s * (px - p.entry) * p.units,
+      state: p.stop === sl0 ? 'Initial' : p.stop === p.entry ? 'Breakeven' : s * (p.stop - p.entry) > 0 ? 'Trailing (profit locked)' : 'Moved' }
+  })
   return <>
     <Head title="15m Live (paper)" sub="S2, S5 and S6 each trade on their own on live MCX prices: own position, own stop and trail. Paper only: no orders are sent to any broker." />
     <Err m={bad || v.err || doc.err || status.error} />
@@ -56,6 +62,19 @@ export default function Live15() {
         </Panel>
       })}
     </div>
+    <Panel className="mb-6" title={`Open positions (${open.length})`}>
+      {!open.length ? <p className="text-mut">No open position.</p> : <Table rows={open} cols={[
+        { h: 'Strategy', f: r => `${r.k} ${NAMES[r.k]}` }, { h: 'Side', f: r => <span className={r.side === 'Long' ? 'text-up' : 'text-down'}>{r.side}</span> },
+        { h: 'Entry time (IST)', f: r => ist(r.entry_time) }, { h: 'Entry', num: true, f: r => num(r.entry, 0) },
+        { h: 'Initial SL', num: true, f: r => num(r.sl0, 0) }, { h: 'Current SL', num: true, f: r => <span className={r.stop !== r.sl0 ? 'text-blue-400 font-semibold' : ''}>{num(r.stop, 0)}</span> },
+        { h: 'SL state', f: r => r.state }, { h: 'Breakeven / trail starts at', num: true, f: r => num(r.be, 0) },
+        { h: 'Target', f: () => <span className="text-mut">none (trailing)</span> },
+        { h: 'Live price', num: true, f: r => num(r.px, 0) }, { h: 'Points to SL', num: true, f: r => num(r.toSl, 0) },
+        { h: 'Open R', num: true, f: r => <span className={tone(r.R)}>{num(r.R, 2)}</span> },
+        { h: 'Open P&L (gross)', num: true, f: r => <span className={tone(r.pnl)}>{rs(r.pnl)}</span> },
+        { h: 'Lots', num: true, f: () => st.lots }, { h: 'Bars held', num: true, f: r => r.bars }, { h: 'Price from', f: r => r.source }]} />}
+      <p className="mt-2 text-xs text-mut">These strategies have no fixed target. After the price moves 1R in profit (the "breakeven" level), the SL moves to entry, then trails 2.5 × 1h ATR behind the best price. Exits also happen on a 1h trend flip, after 10 days, or at a contract roll.</p>
+    </Panel>
     <Panel className="mb-6" title={`Trend filters (last closed bar ${ist(f.bar)}, next decision ${ist(f.next_close)})`}>
       {!f.bar ? <p className="text-mut">Shown after the first closed bar while the session runs.</p> : <div className="grid grid-cols-2 gap-3 text-sm md:grid-cols-5">
         {[['Longs allowed', yes(f.long_ok)], ['Shorts allowed', yes(f.short_ok)], ['4h bias up', yes(f.h4_long)], ['4h bias down', yes(f.h4_short)], ['Daily filter (shorts)', yes(f.d1_short)],
@@ -67,7 +86,10 @@ export default function Live15() {
       <Table rows={tr} cols={[
         { h: 'Strategy', f: r => r.strategy }, { h: 'Side', f: r => <span className={r.side === 'Long' ? 'text-up' : 'text-down'}>{r.side}</span> },
         { h: 'Entry (IST)', f: r => ist(r.entry_time) }, { h: 'Exit (IST)', f: r => ist(r.exit_time) },
-        { h: 'Entry', num: true, f: r => num(r.entry, 0) }, { h: 'Exit', num: true, f: r => num(r.exit, 0) },
+        { h: 'Entry', num: true, f: r => num(r.entry, 0) },
+        { h: 'Initial SL', num: true, f: r => num(r.entry - (r.side === 'Long' ? 1 : -1) * r.stop_dist, 0) },
+        { h: 'Exit', num: true, f: r => num(r.exit, 0) }, { h: 'Lots', num: true, f: r => r.lots },
+        { h: 'Gross', num: true, f: r => rs(r.gross_pnl) },
         { h: 'R (net)', num: true, f: r => <span className={tone(r.R_net)}>{num(r.R_net, 2)}</span> }, { h: 'Charges', num: true, f: r => rs(r.charges) },
         { h: 'Net', num: true, f: r => <span className={tone(r.net_pnl)}>{rs(r.net_pnl)}</span> }, { h: 'Exit reason', f: r => r.exit_reason }]} />
     </Panel>
