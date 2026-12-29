@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Play, Square } from 'lucide-react'
 import { Any, api, csv, ist, num, rs, tone, usePoll } from '../lib'
 import { Err, Head, Panel, Stat, Table } from '../ui'
+import { FlowNow, FlowSettings, Points } from '../flow'
 
 const NAMES: Record<string, string> = { S2: 'VWAP reclaim', S5: 'Z-score pullback', S6: 'Stochastic turn' }
 const yes = (v: Any) => v ? <span className="text-up">yes</span> : <span className="text-mut">no</span>
@@ -11,12 +12,13 @@ export default function Live15() {
   const v = usePoll('/s15/live', 5000), doc = usePoll('/s15/setting')
   const [inst, setInst] = useState('GOLDM'), [lots, setLots] = useState('1'), [tp, setTp] = useState('0'), [use, setUse] = useState<Any>({ s2: true, s5: true, s6: true })
   const [bad, setBad] = useState(''), [busy, setBusy] = useState(false)
+  const [flow, setFlow] = useState<Any>({ s15_of_mode: 'watch', s15_of_delta: true, s15_of_ofi: true, s15_of_absorb: true, s15_of_book: true, s15_of_gold: true, s15_of_spread: true, s15_of_min: 3 })
   const st = v.data?.state || {}, on = !!st.on, f = st.filters || {}, status = v.data?.status || {}
   const act = async (path: string, body: Any) => {
     setBusy(true); setBad('')
     try { await api(path, 'POST', body); v.reload?.() } catch (e: Any) { setBad(e.message) } finally { setBusy(false) }
   }
-  const start = () => act('/s15/live/start', { instrument: inst, lots: +lots, params: { s15_use_s2: use.s2, s15_use_s5: use.s5, s15_use_s6: use.s6, s15_tp_r: +tp } })
+  const start = () => act('/s15/live/start', { instrument: inst, lots: +lots, params: { s15_use_s2: use.s2, s15_use_s5: use.s5, s15_use_s6: use.s6, s15_tp_r: +tp, ...flow } })
   const tr: Any[] = [...(st.trades || [])].reverse(), sg: Any[] = [...(st.signals || [])].reverse()
   const open: Any[] = Object.entries(st.positions || {}).filter(([, p]) => p).map(([k, p]: Any) => {
     const s = p.side === 'Long' ? 1 : -1, px = status.price ?? null, sl0 = p.entry - s * p.dist
@@ -47,6 +49,11 @@ export default function Live15() {
         <span className="text-xs text-mut">Uses the saved setting "MCX Technical 15m (S2+S5+S6)".</span>
       </div>}
     </Panel>
+    <Panel className="mb-6" title="Order flow check (market depth)">
+      {on ? <><FlowSettings p={v.data.order_flow?.settings} disabled={busy} set={x => act('/s15/live/orderflow', x)} />{v.data.order_flow?.settings.s15_of_mode !== 'off' && <FlowNow f={v.data.order_flow} />}</>
+        : <FlowSettings p={flow} set={x => setFlow({ ...flow, ...x })} />}
+      <p className="mt-3 text-xs text-mut">It scores new signals only. Open trades keep their own stop and exit; "Flow now" in the table below is information.</p>
+    </Panel>
     <div className="mb-6 grid gap-6 xl:grid-cols-3">
       {Object.keys(NAMES).map(k => {
         const p = st.positions?.[k], last = sg.find(s => s.strategy === k), mine = (st.trades || []).filter((t: Any) => t.strategy === k)
@@ -73,7 +80,7 @@ export default function Live15() {
         { h: 'Live price', num: true, f: r => num(r.px, 0) }, { h: 'Points to SL', num: true, f: r => num(r.toSl, 0) },
         { h: 'Open R', num: true, f: r => <span className={tone(r.R)}>{num(r.R, 2)}</span> },
         { h: 'Open P&L (gross)', num: true, f: r => <span className={tone(r.pnl)}>{rs(r.pnl)}</span> },
-        { h: 'Lots', num: true, f: () => st.lots }, { h: 'Bars held', num: true, f: r => r.bars }, { h: 'Price from', f: r => r.source }]} />}
+        { h: 'Lots', num: true, f: () => st.lots }, { h: 'Bars held', num: true, f: r => r.bars }, { h: 'Order flow at entry', f: r => <Points r={r} /> }, { h: 'Flow now', f: r => <span className={r.flow_now === 'Supports' ? 'text-up' : r.flow_now === 'Against' ? 'text-down' : 'text-mut'}>{r.flow_now || '—'}</span> }, { h: 'Price from', f: r => r.source }]} />}
       <p className="mt-2 text-xs text-mut">These strategies have no fixed target. After the price moves 1R in profit (the "breakeven" level), the SL moves to entry, then trails 2.5 × 1h ATR behind the best price. Exits also happen on a 1h trend flip, after 10 days, or at a contract roll.</p>
     </Panel>
     <Panel className="mb-6" title={`Trend filters (last closed bar ${ist(f.bar)}, next decision ${ist(f.next_close)})`}>
@@ -92,11 +99,11 @@ export default function Live15() {
         { h: 'Exit', num: true, f: r => num(r.exit, 0) }, { h: 'Lots', num: true, f: r => r.lots },
         { h: 'Gross', num: true, f: r => rs(r.gross_pnl) },
         { h: 'R (net)', num: true, f: r => <span className={tone(r.R_net)}>{num(r.R_net, 2)}</span> }, { h: 'Charges', num: true, f: r => rs(r.charges) },
-        { h: 'Net', num: true, f: r => <span className={tone(r.net_pnl)}>{rs(r.net_pnl)}</span> }, { h: 'Exit reason', f: r => r.exit_reason }]} />
+        { h: 'Net', num: true, f: r => <span className={tone(r.net_pnl)}>{rs(r.net_pnl)}</span> }, { h: 'Exit reason', f: r => r.exit_reason }, { h: 'Order flow', f: r => <Points r={r} /> }]} />
     </Panel>
     <Panel title={`Signals (${sg.length})`}>
       <Table rows={sg.slice(0, 100)} cols={[{ h: 'Bar (IST)', f: r => ist(r.bar) }, { h: 'Strategy', f: r => r.strategy }, { h: 'Side', f: r => r.side },
-        { h: 'Price', num: true, f: r => num(r.price, 0) }, { h: 'Result', f: r => r.taken ? <span className="text-up">taken</span> : `skipped: ${r.blocked}` }]} />
+        { h: 'Price', num: true, f: r => num(r.price, 0) }, { h: 'Order flow', f: r => <><Points r={r} /> <span className="text-xs text-mut">{r.of_checks}</span></> }, { h: 'Result', f: r => r.taken ? <span className="text-up">taken</span> : `skipped: ${r.blocked}` }]} />
     </Panel>
   </>
 }
