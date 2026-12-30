@@ -46,3 +46,15 @@ export function FlowReport({ f }: Any) {
     <p className="mt-2 text-xs text-mut">Each skipped signal is measured on its own, so two of them can overlap in time.</p>
   </Panel>
 }
+
+/** The parts of the trend filter, each with its own switch. */
+export const TREND: [string, string, string][] = [['s15_tf_h4', '4h trend', 'Price beyond a rising (long) or falling (short) 4h EMA50'], ['s15_tf_h1', '1h trend', '1h EMA20 above EMA50 for longs, below for shorts'],
+  ['s15_tf_ext', 'Not stretched (1h)', 'Skips entries too far from the 1h EMA20'], ['s15_tf_m15', '15m trend (faster)', '15m EMA20 above EMA50 for longs, below for shorts'], ['s15_short_needs_daily', 'Daily trend (shorts)', 'Shorts need a falling daily EMA50 with price below it']]
+export const TREND_ON: Any = { s15_tf_h4: true, s15_tf_h1: true, s15_tf_ext: true, s15_tf_m15: false, s15_short_needs_daily: true }
+
+export function TrendSettings({ p, set, disabled }: { p: Any; set: (x: Any) => void; disabled?: boolean }) {
+  const any = TREND.some(([k]) => p?.[k])
+  return <div className="text-sm"><div className="flex flex-wrap items-center gap-x-5 gap-y-2">{TREND.map(([k, t, h]) => <label key={k} title={h} className="flex items-center gap-2"><input type="checkbox" disabled={disabled || !p} checked={!!p?.[k]} onChange={e => set({ [k]: e.target.checked })} />{t}</label>)}
+    <button type="button" className="btn" disabled={disabled || !p} onClick={() => set(any ? Object.fromEntries(TREND.map(([k]) => [k, false])) : TREND_ON)}>{any ? 'Turn all off' : 'Back to standard'}</button></div>
+    {p && !any && <p className="mt-2 text-amb">No trend filter: every S2, S5 and S6 signal can trade, in both directions.</p>}</div>
+}

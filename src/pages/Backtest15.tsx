@@ -5,7 +5,7 @@ import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Scatter, Toolt
 import { Any, api, csv, ist, num, rs, tone, usePoll } from '../lib'
 import { Err, Head, Panel, Stat, Table } from '../ui'
 import { LineBox, tip } from '../parts'
-import { FlowReport, FlowSettings, Points } from '../flow'
+import { FlowReport, FlowSettings, Points, TREND, TrendSettings } from '../flow'
 
 const ax = { stroke: '#8a97b0', fontSize: 11 }
 const ms = (t: Any) => +new Date(String(t).endsWith('Z') ? t : t + 'Z')
@@ -40,7 +40,7 @@ export default function Backtest15() {
     return { px: res.price.map((r: Any) => ({ x: ms(r.t), c: r.c })), up: ent.filter(e => e.side === 'Long'), dn: ent.filter(e => e.side === 'Short'), ext, stp }
   }, [res, sel])
   const s = res?.stats
-  const edit = Object.keys(specs).filter(k => k.startsWith('s15_') && !k.startsWith('s15_of_') && !['s15_use_s2', 's15_use_s5', 's15_use_s6', 's15_lots'].includes(k))
+  const edit = Object.keys(specs).filter(k => k.startsWith('s15_') && !k.startsWith('s15_of_') && !TREND.some(t => t[0] === k) && !['s15_use_s2', 's15_use_s5', 's15_use_s6', 's15_lots'].includes(k))
   return <>
     <Head title="15m Technical Backtest" sub="S2 VWAP reclaim · S5 Z-score pullback · S6 Stochastic turn on 15m MCX bars (1h / 4h / daily aligned to the 09:00 IST session). Research only: no orders are sent." />
     <Err m={bad || doc.err || data.err} />
@@ -60,6 +60,7 @@ export default function Backtest15() {
             {p && edit.map(k => specs[k].kind === 'bool'
               ? <label key={k} className="flex items-center gap-2"><input type="checkbox" checked={!!p[k]} onChange={e => setP({ ...p, [k]: e.target.checked })} />{specs[k].label}</label>
               : <label key={k} title={specs[k].help}>{specs[k].label}<input className="inp mt-1" type="number" step={specs[k].step || 1} min={specs[k].lo} max={specs[k].hi} value={p[k]} onChange={e => setP({ ...p, [k]: +e.target.value })} /></label>)}
+            <div className="md:col-span-2 border-t border-line pt-3"><div className="mb-2 font-semibold">Trend filter</div><TrendSettings p={p} set={x => setP({ ...p, ...x })} /></div>
             <div className="md:col-span-2 border-t border-line pt-3"><div className="mb-2 font-semibold">Order flow check (market depth)</div><FlowSettings p={p} set={x => setP({ ...p, ...x })} /><p className="mt-2 text-xs text-mut">Works only on days with recorded ticks. Other days trade as usual.</p></div>
             <div className="md:col-span-2 flex items-center gap-3"><button className="btn btn-blue" disabled={busy || !p} onClick={run}><FlaskConical size={16} />{busy ? 'Running…' : 'Run backtest'}</button>
               <span className="text-xs text-mut">Edit and save these values under a name on <Link className="underline" to="/settings">Settings &amp; Backtest</Link> (group "MCX technical 15m").</span></div></>}
